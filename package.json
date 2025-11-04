@@ -1,0 +1,22 @@
+{
+  "name": "building",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node proxy.js",
+    "dev": "http-server -p 3001 -c-1",
+    "dev:with-proxy": "concurrently \"npm run start\" \"npm run dev\""
+  },
+  "proxy": "http://localhost:3002",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "cors": "^2.8.5",
+    "http-proxy-middleware": "^3.0.5",
+    "http-server": "^14.1.1"
+  }
+}

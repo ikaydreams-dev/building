@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>3D Model Viewer</title>
+    <link rel="icon" href="data:;base64,iVBORw0KGgo=" />
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #000;
+            font-family: Arial, sans-serif;
+        }
+        canvas { 
+            display: block; 
+            width: 100%; 
+            height: 100vh;
+        }
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 1000;
+        }
+        #progress {
+            width: 80%;
+            max-width: 400px;
+            height: 20px;
+            margin: 20px 0;
+            background: #333;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        #progress-bar {
+            height: 100%;
+            width: 0%;
+            background: #4CAF50;
+            transition: width 0.3s;
+        }
+        #error {
+            color: #ff6b6b;
+            margin-top: 20px;
+            display: none;
+            max-width: 80%;
+            text-align: center;
+            line-height: 1.5;
+            padding: 15px;
+            background: rgba(255, 0, 0, 0.1);
+            border-radius: 5px;
+        }
+        
+        #retry-button {
+            margin-top: 15px;
+            padding: 8px 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        
+        #retry-button:hover {
+            background: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; z-index: 1000;">
+        <h2>Loading 3D Model...</h2>
+        <div id="progress" style="width: 80%; max-width: 400px; height: 20px; background: #333; border-radius: 10px; overflow: hidden; margin: 20px 0;">
+            <div id="progress-bar" style="height: 100%; width: 0%; background: #4CAF50; transition: width 0.3s;"></div>
+        </div>
+        <div id="progress-text" style="margin: 10px 0;">0%</div>
+        <div id="error" style="color: #ff6b6b; margin: 20px 0; display: none; text-align: center; max-width: 80%;"></div>
+        <button id="retry-button" style="margin-top: 20px; padding: 10px 30px; background: #4CAF50; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; display: none;">
+            Retry Loading
+        </button>
+    </div>
+
+    <!-- Load Three.js and its addons as ES modules -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <!-- Load our app as a module -->
+    <script type="module" src="app.js"></script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x111111);
+        
+        // Camera
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 5;
+
+        // Renderer with better defaults
+        const renderer = new THREE.WebGLRenderer({ 
+            antialias: true,
+            alpha: true,
+            powerPreference: 'high-performance'
+        });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.physicallyCorrectLights = true;
+        document.body.appendChild(renderer.domElement);
+
+        // Controls with better defaults
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.1;
+        controls.screenSpacePanning = false;
+        controls.minDistance = 1;
+        controls.maxDistance = 1000;
+        controls.maxPolarAngle = Math.PI / 2;
+
+        // Improved lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(1, 1, 1);
+        scene.add(directionalLight);
+
+        // Add a hemisphere light for better lighting
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+        hemiLight.position.set(0, 1, 0);
+        scene.add(hemiLight);
+
+        // Add a grid helper for better orientation
+        const gridHelper = new THREE.GridHelper(10, 10);
+        scene.add(gridHelper);
+
+        // Model loading with better error handling
+        const loader = new THREE.GLTFLoader();
+        
+        // Disable any potential draco compression
+        if (loader.dracoLoader) {
+            loader.dracoLoader = null;
+        }
+
+        // Show loading progress
+        const loadingManager = new THREE.LoadingManager(
+            // onLoad
+            () => {
+                console.log('Loading complete!');
+            },
+            // onProgress
+            (url, itemsLoaded, itemsTotal) => {
+                const progress = (itemsLoaded / itemsTotal) * 100;
+                console.log(`Loading: ${progress.toFixed(2)}%`);
+                document.getElementById('progress-bar').style.width = `${progress}%`;
+            },
+            // onError
+            (url) => {
+                console.error(`Error loading: ${url}`);
+                showError(`Failed to load resource: ${url}`);
+            }
+        );
+
+        loader.manager = loadingManager;
+
+        // Try loading the model with error handling
+        try {
+            loader.load(
+                'stepsbuild-new-compressed.glb',
+                (gltf) => {
+                    try {
+                        scene.add(gltf.scene);
+                        
+                        // Calculate the bounding box of the model to center it
+                        const box = new THREE.Box3().setFromObject(gltf.scene);
+                        const center = box.getCenter(new THREE.Vector3());
+                        const size = box.getSize(new THREE.Vector3());
+                        
+                        // Center the model
+                        gltf.scene.position.x = -center.x;
+                        gltf.scene.position.y = -center.y;
+                        gltf.scene.position.z = -center.z;
+                        
+                        // Adjust camera to fit the model
+                        const maxDim = Math.max(size.x, size.y, size.z);
+                        const fov = camera.fov * (Math.PI / 180);
+                        let cameraZ = Math.abs(maxDim / Math.sin(fov / 2));
+                        cameraZ *= 0.8; // Zoom out a little
+                        camera.position.z = cameraZ;
+                        
+                        // Update controls
+                        controls.target.copy(center);
+                        controls.update();
+                        
+                        // Hide loading message after a short delay for smoother transition
+                        setTimeout(() => {
+                            document.getElementById('loading').style.opacity = '0';
+                            setTimeout(() => {
+                                document.getElementById('loading').style.display = 'none';
+                            }, 300);
+                        }, 500);
+                        
+                        console.log('Model loaded successfully:', gltf);
+                    } catch (e) {
+                        showError(`Error processing model: ${e.message}`);
+                        console.error('Model processing error:', e);
+                    }
+                },
+                // Progress callback
+                (xhr) => {
+                    const percent = (xhr.loaded / xhr.total * 100).toFixed(2);
+                    document.getElementById('progress-bar').style.width = `${percent}%`;
+                    console.log(`${percent}% loaded`);
+                },
+                // Error callback
+                (error) => {
+                    const errorMsg = `Error loading model: ${error.message || 'Unknown error'}.<br><br>
+                                    The model might be corrupted or in an unsupported format.<br>
+                                    Please check the console (F12) for more details.`;
+                    showError(errorMsg);
+                    console.error('Model loading error:', error);
+                }
+            );
+        } catch (e) {
+            showError(`Fatal error: ${e.message}`);
+            console.error('Fatal error:', e);
+        }
+
+        // Helper function to show errors
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.innerHTML = message;
+            errorDiv.style.display = 'block';
+            document.getElementById('progress').style.display = 'none';
+        }
+
+        // Handle window resize
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        window.addEventListener('resize', onWindowResize);
+
+        // Animation loop with error handling
+        function animate() {
+            try {
+                requestAnimationFrame(animate);
+                controls.update();
+                renderer.render(scene, camera);
+            } catch (e) {
+                console.error('Animation loop error:', e);
+                // Don't re-throw to prevent infinite error loop
+            }
+        }
+        
+        // Start the animation loop with error handling
+        try {
+            animate();
+        } catch (e) {
+            showError(`Failed to start animation: ${e.message}`);
+            console.error('Animation start error:', e);
+        }
+    </script>
+</body>
+</html>
